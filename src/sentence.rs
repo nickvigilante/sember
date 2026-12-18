@@ -5,7 +5,7 @@
 //! A missed break leaves two sentences on a line; a wrong break splits one.
 
 /// Abbreviations that never end a sentence, even before a capital letter
-/// ("Dr. Smith", "Fig. 3", "e.g. Rust").
+/// ("Dr. Smith", "Fig. 3", "e.g. Rust", "Jones et al. Smith").
 const NEVER_FINAL: &[&str] = &[
     "e.g", "i.e", "vs", "cf", "viz", "approx", "dr", "mr", "mrs", "ms", "prof", "sr", "jr", "st",
     "mt", "fig", "figs", "eq", "eqs", "nos", "vol", "vols", "p", "pp", "ch", "sec", "ref", "refs",
@@ -39,6 +39,17 @@ pub fn is_boundary(before: &str, after: &str) -> bool {
         return after.starts_with(|c: char| !c.is_ascii_digit()) && starts_sentence(after);
     }
     ends_sentence(before) && starts_sentence(after)
+}
+
+/// Reports whether `before` ends with "et al." and `after` starts with a
+/// word that could begin a sentence. "Jones et al. Smith agreed" is one
+/// sentence, but "…as Jones et al. Smith agreed." could also be two, so
+/// sember keeps the text joined and warns.
+pub fn is_et_al_ambiguous(before: &str, after: &str) -> bool {
+    let mut words = before.trim_end_matches(is_closer).split_whitespace().rev();
+    words.next() == Some("al.")
+        && words.next().map(|w| w.trim_start_matches(is_opener)) == Some("et")
+        && starts_sentence(after)
 }
 
 fn last_word(text: &str) -> &str {
@@ -86,6 +97,10 @@ fn is_abbreviation(text: &str) -> bool {
     // "1." or "12." mid-sentence is usually an inline enumerator
     // ("in 2 steps: 1. build 2. test"), while "in 2024." ends a sentence.
     if stem.len() <= 2 && stem.bytes().all(|b| b.is_ascii_digit()) {
+        return true;
+    }
+    // "et al." only in lowercase, so the names "Al." and "AL." still end sentences.
+    if stem == "al" {
         return true;
     }
     let lower = stem.to_lowercase();
@@ -260,7 +275,10 @@ fn is_clause_boundary(before: &str, after: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Clause, Punct, clause, is_boundary, is_clause_boundary, starts_inline_list};
+    use super::{
+        Clause, Punct, clause, is_boundary, is_clause_boundary, is_et_al_ambiguous,
+        starts_inline_list,
+    };
 
     #[test]
     fn clause_kinds() {
@@ -402,6 +420,16 @@ mod tests {
     }
 
     #[test]
+    fn et_al_before_a_sentence_start_is_ambiguous() {
+        assert!(is_et_al_ambiguous("As Jones et al.", "Smith agreed."));
+        assert!(is_et_al_ambiguous("(see Jones et al.)", "Smith agreed."));
+        assert!(is_et_al_ambiguous("Jones et al.", "2020 found it."));
+        assert!(!is_et_al_ambiguous("Jones et al.", "found it."));
+        assert!(!is_et_al_ambiguous("Jones and Al.", "Smith agreed."));
+        assert!(!is_et_al_ambiguous("Jones et al,", "Smith agreed."));
+    }
+
+    #[test]
     fn markup_after_abbreviation_or_before_lowercase_joins() {
         assert!(!is_boundary("Use a tool, e.g.", "[link](x) here."));
         assert!(!is_boundary("Use a tool, e.g.", "[`tool`](x) here."));
@@ -419,6 +447,9 @@ mod tests {
         assert!(!is_boundary("Made in the U.S.", "Army."));
         assert!(!is_boundary("By J.", "Smith."));
         assert!(!is_boundary("See Fig.", "3 for details."));
+        assert!(!is_boundary("As shown by Jones et al.", "Smith agreed."));
+        assert!(is_boundary("I talked to Al.", "Then I left."));
+        assert!(is_boundary("She lives in Mobile, AL.", "It is hot."));
         assert!(!is_boundary("Two steps: 1.", "Build it."));
         assert!(!is_boundary("See item No.", "5 below."));
         assert!(!is_boundary("It ends.", "but lowercase continues."));

@@ -463,3 +463,25 @@ fn link_with_code_starts_a_sentence() {
         src,
     );
 }
+
+/// "et al." before a capital can't be told from a sentence end, so the text
+/// stays joined and the line is reported.
+#[test]
+fn et_al_is_reported() {
+    let src = "Intro line.\nAs Jones et al.\nSmith agreed.\n";
+    let formatted = format_markdown(src, &Config::default());
+    assert_eq!(formatted.et_al, vec![2]);
+}
+
+/// A `<!-- sember ignore -->` comment on any line leaves the whole
+/// paragraph as it is and silences the warning.
+#[test]
+fn ignore_comment_skips_the_paragraph() {
+    let src = "Wrapped one. Two\nthree. As Jones et al. Smith agreed. <!-- sember ignore -->\n\nWrapped one. Two\nthree.\n";
+    let formatted = format_markdown(src, &Config::default());
+    assert!(formatted.et_al.is_empty());
+    assert_eq!(
+        formatted.output,
+        "Wrapped one. Two\nthree. As Jones et al. Smith agreed. <!-- sember ignore -->\n\nWrapped one.\nTwo three.\n"
+    );
+}
