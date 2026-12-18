@@ -36,6 +36,19 @@ pub struct Formatted {
     /// 1-based line numbers of paragraphs left unformatted because the
     /// rewrite would have changed the rendered document.
     pub kept: Vec<usize>,
+    /// 1-based line numbers where "et al." is followed by a word that could
+    /// start a sentence. sember can't tell whether the sentence ends there,
+    /// so it keeps the text joined. A paragraph with a
+    /// `<!-- sember ignore -->` comment is left out of this list.
+    pub et_al: Vec<usize>,
+}
+
+/// The comment that makes sember leave a paragraph exactly as it is.
+fn is_ignore_comment(html: &str) -> bool {
+    html.trim()
+        .strip_prefix("<!--")
+        .and_then(|rest| rest.strip_suffix("-->"))
+        .is_some_and(|body| body.trim() == "sember ignore")
 }
 
 /// How sember breaks lines.
@@ -190,6 +203,7 @@ impl Default for Config {
 /// of those 1-based line ranges are formatted.
 pub fn format(src: &str, config: &Config, lines: Option<&[RangeInclusive<usize>]>) -> Formatted {
     let mut runs = collect_runs(src);
+    runs.retain(|run| !run.ignored);
     if let Some(lines) = lines {
         let newlines: Vec<usize> = src.match_indices('\n').map(|(i, _)| i).collect();
         let line_of = |offset: usize| newlines.partition_point(|&nl| nl < offset) + 1;
@@ -201,12 +215,17 @@ pub fn format(src: &str, config: &Config, lines: Option<&[RangeInclusive<usize>]
                 .any(|range| *range.start() <= last && first <= *range.end())
         });
     }
+    let et_al: Vec<usize> = runs
+        .iter()
+        .flat_map(|run| et_al_lines(src, run, config))
+        .collect();
     let edits: Vec<Vec<Edit>> = runs.iter().map(|run| run_edits(src, run, config)).collect();
     let all: Vec<&Edit> = edits.iter().flatten().collect();
     if all.is_empty() {
         return Formatted {
             output: src.to_owned(),
             kept: Vec::new(),
+            et_al,
         };
     }
 
@@ -216,6 +235,7 @@ pub fn format(src: &str, config: &Config, lines: Option<&[RangeInclusive<usize>]
         return Formatted {
             output: candidate,
             kept: Vec::new(),
+            et_al,
         };
     }
 
@@ -240,6 +260,7 @@ pub fn format(src: &str, config: &Config, lines: Option<&[RangeInclusive<usize>]
             .iter()
             .map(|&i| line_number(src, runs[i].start))
             .collect(),
+        et_al,
     }
 }
 
@@ -283,6 +304,8 @@ struct Run {
     markup: Vec<usize>,
     /// Where the bold text the run opens with ends, if it opens with bold.
     lead_in: Option<usize>,
+    /// The run holds a `<!-- sember ignore -->` comment.
+    ignored: bool,
 }
 
 #[derive(Debug)]
@@ -418,7 +441,13 @@ fn collect_runs(src: &str) -> Vec<Run> {
             markup: Vec::new(),
             // A start event's range covers the whole element.
             lead_in: matches!(&event, Event::Start(Tag::Strong)).then_some(range.end),
+            ignored: false,
         });
+        if let Event::InlineHtml(html) = &event
+            && is_ignore_comment(html)
+        {
+            run.ignored = true;
+        }
         if let Some((gap_start, breakable)) = pending_gap.take() {
             run.pieces.push(Piece::Gap {
                 range: gap_start..range.start,
@@ -641,6 +670,22 @@ fn follows_lead_in(src: &str, run: &Run, at: usize) -> bool {
     src[run.start..at]
         .trim_end_matches(['*', '_'])
         .ends_with(['.', ':', '!', '?'])
+}
+
+/// The 1-based lines in a run where "et al." sits before a possible
+/// sentence start.
+fn et_al_lines(src: &str, run: &Run, config: &Config) -> Vec<usize> {
+    slots(src, run, config)
+        .iter()
+        .filter(|slot| slot.kind != Kind::Hard)
+        .filter(|slot| {
+            sentence::is_et_al_ambiguous(
+                &src[run.start..slot.range.start],
+                &src[slot.range.end..run.end],
+            )
+        })
+        .map(|slot| line_number(src, slot.range.start))
+        .collect()
 }
 
 /// Decides which slots in a run become line breaks, and returns the edits.

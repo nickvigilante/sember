@@ -361,6 +361,12 @@ fn run(path: &Path, check: bool, config: &Config, lines: Option<Lines>) -> io::R
             display(path)
         );
     }
+    for line in &formatted.et_al {
+        eprintln!(
+            "{}:{line}: warning: \"et al.\" before a capitalized word may end a sentence; sember keeps the text joined. Add `<!-- sember ignore -->` at the end of a line in the paragraph to silence this and leave the paragraph alone",
+            display(path)
+        );
+    }
     let changed = formatted.output != src;
 
     if stdin && !check {

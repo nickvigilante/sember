@@ -334,6 +334,10 @@ When a sentence boundary is ambiguous, sember keeps the text on one line.
 - **An abbreviation sember doesn't know looks like the end of a sentence** when a capitalized word follows it.
   `Yesterday Rep. Jones voted no.` gets a line break after `Rep.`, which changes only the source, not the rendered page.
   The built-in list covers common abbreviations such as "e.g.", "Dr.", "Fig." and the month names, and it isn't configurable yet.
+- **"et al." before a capitalized word is ambiguous.**
+  "Jones et al. Smith agreed." might be one sentence or two, so sember keeps it on one line and warns with the line number.
+  To silence the warning and leave the paragraph exactly as it is, end any line of it with `<!-- sember ignore -->`.
+  The comment must come after some text on its line, because a comment that starts a line is an HTML block and splits the paragraph.
 - **MDX and Quarto files are formatted as Markdown** when you map them under `[formats]`.
   Lines next to `:::` fences are left alone, and a paragraph whose rewrite would change the rendering is reported and kept, but JSX and other syntax beyond CommonMark and GitHub's extensions aren't understood.
 

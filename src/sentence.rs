@@ -41,6 +41,17 @@ pub fn is_boundary(before: &str, after: &str) -> bool {
     ends_sentence(before) && starts_sentence(after)
 }
 
+/// Reports whether `before` ends with "et al." and `after` starts with a
+/// word that could begin a sentence. "Jones et al. Smith agreed" is one
+/// sentence, but "…as Jones et al. Smith agreed." could also be two, so
+/// sember keeps the text joined and warns.
+pub fn is_et_al_ambiguous(before: &str, after: &str) -> bool {
+    let mut words = before.trim_end_matches(is_closer).split_whitespace().rev();
+    words.next() == Some("al.")
+        && words.next().map(|w| w.trim_start_matches(is_opener)) == Some("et")
+        && starts_sentence(after)
+}
+
 fn last_word(text: &str) -> &str {
     text.rsplit(char::is_whitespace)
         .next()
@@ -264,7 +275,10 @@ fn is_clause_boundary(before: &str, after: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Clause, Punct, clause, is_boundary, is_clause_boundary, starts_inline_list};
+    use super::{
+        Clause, Punct, clause, is_boundary, is_clause_boundary, is_et_al_ambiguous,
+        starts_inline_list,
+    };
 
     #[test]
     fn clause_kinds() {
@@ -403,6 +417,16 @@ mod tests {
         assert!(is_boundary("It ends.", "*Note* the order."));
         assert!(is_boundary("It ends.", "**Warning:** it breaks."));
         assert!(is_boundary("It ends.", "_Then_ it stops."));
+    }
+
+    #[test]
+    fn et_al_before_a_sentence_start_is_ambiguous() {
+        assert!(is_et_al_ambiguous("As Jones et al.", "Smith agreed."));
+        assert!(is_et_al_ambiguous("(see Jones et al.)", "Smith agreed."));
+        assert!(is_et_al_ambiguous("Jones et al.", "2020 found it."));
+        assert!(!is_et_al_ambiguous("Jones et al.", "found it."));
+        assert!(!is_et_al_ambiguous("Jones and Al.", "Smith agreed."));
+        assert!(!is_et_al_ambiguous("Jones et al,", "Smith agreed."));
     }
 
     #[test]
