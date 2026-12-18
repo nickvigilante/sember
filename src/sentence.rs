@@ -5,12 +5,12 @@
 //! A missed break leaves two sentences on a line; a wrong break splits one.
 
 /// Abbreviations that never end a sentence, even before a capital letter
-/// ("Dr. Smith", "Fig. 3", "e.g. Rust").
+/// ("Dr. Smith", "Fig. 3", "e.g. Rust", "Jones et al. Smith").
 const NEVER_FINAL: &[&str] = &[
-    "e.g", "i.e", "vs", "cf", "viz", "approx", "dr", "mr", "mrs", "ms", "prof", "sr", "jr", "st",
-    "mt", "fig", "figs", "eq", "eqs", "nos", "vol", "vols", "p", "pp", "ch", "sec", "ref", "refs",
-    "ed", "eds", "rev", "gen", "gov", "lt", "col", "sgt", "capt", "jan", "feb", "mar", "apr",
-    "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+    "e.g", "i.e", "al", "vs", "cf", "viz", "approx", "dr", "mr", "mrs", "ms", "prof", "sr", "jr",
+    "st", "mt", "fig", "figs", "eq", "eqs", "nos", "vol", "vols", "p", "pp", "ch", "sec", "ref",
+    "refs", "ed", "eds", "rev", "gen", "gov", "lt", "col", "sgt", "capt", "jan", "feb", "mar",
+    "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
 ];
 
 /// Characters that can close a sentence after its final punctuation, as in
@@ -419,6 +419,7 @@ mod tests {
         assert!(!is_boundary("Made in the U.S.", "Army."));
         assert!(!is_boundary("By J.", "Smith."));
         assert!(!is_boundary("See Fig.", "3 for details."));
+        assert!(!is_boundary("As shown by Jones et al.", "Smith agreed."));
         assert!(!is_boundary("Two steps: 1.", "Build it."));
         assert!(!is_boundary("See item No.", "5 below."));
         assert!(!is_boundary("It ends.", "but lowercase continues."));
