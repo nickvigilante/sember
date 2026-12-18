@@ -7,10 +7,10 @@
 /// Abbreviations that never end a sentence, even before a capital letter
 /// ("Dr. Smith", "Fig. 3", "e.g. Rust", "Jones et al. Smith").
 const NEVER_FINAL: &[&str] = &[
-    "e.g", "i.e", "al", "vs", "cf", "viz", "approx", "dr", "mr", "mrs", "ms", "prof", "sr", "jr",
-    "st", "mt", "fig", "figs", "eq", "eqs", "nos", "vol", "vols", "p", "pp", "ch", "sec", "ref",
-    "refs", "ed", "eds", "rev", "gen", "gov", "lt", "col", "sgt", "capt", "jan", "feb", "mar",
-    "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+    "e.g", "i.e", "vs", "cf", "viz", "approx", "dr", "mr", "mrs", "ms", "prof", "sr", "jr", "st",
+    "mt", "fig", "figs", "eq", "eqs", "nos", "vol", "vols", "p", "pp", "ch", "sec", "ref", "refs",
+    "ed", "eds", "rev", "gen", "gov", "lt", "col", "sgt", "capt", "jan", "feb", "mar", "apr",
+    "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
 ];
 
 /// Characters that can close a sentence after its final punctuation, as in
@@ -86,6 +86,10 @@ fn is_abbreviation(text: &str) -> bool {
     // "1." or "12." mid-sentence is usually an inline enumerator
     // ("in 2 steps: 1. build 2. test"), while "in 2024." ends a sentence.
     if stem.len() <= 2 && stem.bytes().all(|b| b.is_ascii_digit()) {
+        return true;
+    }
+    // "et al." only in lowercase, so the names "Al." and "AL." still end sentences.
+    if stem == "al" {
         return true;
     }
     let lower = stem.to_lowercase();
@@ -420,6 +424,8 @@ mod tests {
         assert!(!is_boundary("By J.", "Smith."));
         assert!(!is_boundary("See Fig.", "3 for details."));
         assert!(!is_boundary("As shown by Jones et al.", "Smith agreed."));
+        assert!(is_boundary("I talked to Al.", "Then I left."));
+        assert!(is_boundary("She lives in Mobile, AL.", "It is hot."));
         assert!(!is_boundary("Two steps: 1.", "Build it."));
         assert!(!is_boundary("See item No.", "5 below."));
         assert!(!is_boundary("It ends.", "but lowercase continues."));
